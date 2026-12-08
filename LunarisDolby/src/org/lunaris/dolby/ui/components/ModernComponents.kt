@@ -38,6 +38,7 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import org.lunaris.dolby.R
 import org.lunaris.dolby.utils.*
 
@@ -407,8 +408,17 @@ fun ModernSettingSlider(
 ) {
     val haptic = rememberHapticFeedback()
     val scope = rememberCoroutineScope()
+    var isDragging by remember { mutableStateOf(false) }
+    var sliderPosition by remember { mutableFloatStateOf(value.toFloat()) }
     var lastHapticValue by remember { mutableIntStateOf(value) }
-    
+
+    LaunchedEffect(value) {
+        if (!isDragging) {
+            sliderPosition = value.toFloat()
+            lastHapticValue = value
+        }
+    }
+
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -421,33 +431,38 @@ fun ModernSettingSlider(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
-            
+
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer
             ) {
                 Text(
-                    text = valueLabel(value),
+                    text = valueLabel(sliderPosition.roundToInt()),
                     style = MaterialTheme.typography.labelLargeEmphasized,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
             }
         }
-        
+
         Spacer(modifier = Modifier.height(8.dp))
-        
+
         Slider(
-            value = value.toFloat(),
+            value = sliderPosition,
             onValueChange = { newValue ->
-                val intValue = newValue.toInt()
+                isDragging = true
+                sliderPosition = newValue
+                val intValue = newValue.roundToInt()
                 if (intValue != lastHapticValue) {
                     scope.launch {
                         haptic.performHaptic(HapticFeedbackHelper.HapticIntensity.TEXTURE_TICK)
                     }
                     lastHapticValue = intValue
                 }
-                onValueChange(newValue)
+                onValueChange(intValue.toFloat())
+            },
+            onValueChangeFinished = {
+                isDragging = false
             },
             valueRange = valueRange,
             steps = steps,
