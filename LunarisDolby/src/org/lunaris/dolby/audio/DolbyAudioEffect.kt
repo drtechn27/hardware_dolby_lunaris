@@ -10,15 +10,47 @@ import org.lunaris.dolby.DolbyConstants
 import org.lunaris.dolby.DolbyConstants.DsParam
 import java.util.UUID
 
-class DolbyAudioEffect(priority: Int, audioSession: Int) : AudioEffect(
-    EFFECT_TYPE_NULL, EFFECT_TYPE_DAP, priority, audioSession
-) {
+/*
+ * The Dolby DAP effect (uuid 9d4921da-8225-4f29-aefa-39537a04bcaa) only exists
+ * when the vendor audio HAL ships a DAX3 implementation.  On devices without it
+ * AudioEffect() throws, which used to kill the whole app on the first frame
+ * (the effect was created in the DolbyRepository constructor).  Keep the effect
+ * optional so the UI can still be opened and every parameter call degrades to a
+ * no-op instead of crashing.
+ */
+class DolbyAudioEffect(priority: Int, audioSession: Int) {
+
+    private val effect: AudioEffect? = try {
+        AudioEffect(AudioEffect.EFFECT_TYPE_NULL, EFFECT_TYPE_DAP, priority, audioSession)
+    } catch (e: Exception) {
+        DolbyConstants.dlog(TAG, "Dolby DAP effect unavailable: ${e.message}")
+        null
+    }
+
+    /** True when the vendor audio HAL really provides the Dolby DAP effect. */
+    val isAvailable: Boolean
+        get() = effect != null
+
+    /**
+     * When there is no DAP effect at all there is nothing that could get lost,
+     * so report control as retained; this stops the repository from recreating
+     * the effect in a loop on devices without DAX.
+     */
+    fun hasControl(): Boolean = effect?.hasControl() ?: true
+
+    fun release() {
+        try {
+            effect?.release()
+        } catch (e: Exception) {
+            DolbyConstants.dlog(TAG, "Failed to release Dolby effect: ${e.message}")
+        }
+    }
 
     var dsOn: Boolean
         get() = getIntParam(EFFECT_PARAM_ENABLE) == 1
         set(value) {
             setIntParam(EFFECT_PARAM_ENABLE, if (value) 1 else 0)
-            enabled = value
+            effect?.enabled = value
         }
 
     var profile: Int
@@ -28,18 +60,20 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) : AudioEffect(
         }
 
     private fun setIntParam(param: Int, value: Int) {
+        val fx = effect ?: return
         DolbyConstants.dlog(TAG, "setIntParam($param, $value)")
         val buf = ByteArray(12)
         int32ToByteArray(param, buf, 0)
         int32ToByteArray(1, buf, 4)
         int32ToByteArray(value, buf, 8)
-        checkStatus(setParameter(EFFECT_PARAM_CPDP_VALUES, buf))
+        fx.checkStatus(fx.setParameter(EFFECT_PARAM_CPDP_VALUES, buf))
     }
 
     private fun getIntParam(param: Int): Int {
+        val fx = effect ?: return 0
         val buf = ByteArray(12)
         int32ToByteArray(param, buf, 0)
-        checkStatus(getParameter(EFFECT_PARAM_CPDP_VALUES + param, buf))
+        fx.checkStatus(fx.getParameter(EFFECT_PARAM_CPDP_VALUES + param, buf))
         return byteArrayToInt32(buf).also {
             DolbyConstants.dlog(TAG, "getIntParam($param): $it")
         }
@@ -51,6 +85,7 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) : AudioEffect(
     }
 
     fun setDapParameter(param: DsParam, values: IntArray, profile: Int = this.profile) {
+        val fx = effect ?: return
         DolbyConstants.dlog(TAG, "setDapParameter: profile=$profile param=$param")
         val length = values.size
         val buf = ByteArray((length + 4) * 4)
@@ -59,7 +94,7 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) : AudioEffect(
         int32ToByteArray(profile, buf, 8)
         int32ToByteArray(param.id, buf, 12)
         int32ArrayToByteArray(values, buf, 16)
-        checkStatus(setParameter(EFFECT_PARAM_CPDP_VALUES, buf))
+        fx.checkStatus(fx.setParameter(EFFECT_PARAM_CPDP_VALUES, buf))
     }
 
     fun setDapParameter(param: DsParam, enable: Boolean, profile: Int = this.profile) =
@@ -69,11 +104,12 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) : AudioEffect(
         setDapParameter(param, intArrayOf(value), profile)
 
     fun getDapParameter(param: DsParam, profile: Int = this.profile): IntArray {
+        val fx = effect ?: return IntArray(param.length)
         DolbyConstants.dlog(TAG, "getDapParameter: profile=$profile param=$param")
         val length = param.length
         val buf = ByteArray((length + 2) * 4)
         val p = (param.id shl 16) + (profile shl 8) + EFFECT_PARAM_GET_PROFILE_PARAMETER
-        checkStatus(getParameter(p, buf))
+        fx.checkStatus(fx.getParameter(p, buf))
         return byteArrayToInt32Array(buf, length)
     }
 
@@ -106,7 +142,7 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) : AudioEffect(
             return ((ba[3].toInt() and 0xff) shl 24) or
                     ((ba[2].toInt() and 0xff) shl 16) or
                     ((ba[1].toInt() and 0xff) shl 8) or
-                    (ba[0].toInt() and 0xff)
+                    ((ba[0].toInt() and 0xff))
         }
 
         private fun int32ArrayToByteArray(src: IntArray, dst: ByteArray, index: Int) {
@@ -126,7 +162,7 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) : AudioEffect(
                 dst[i] = ((ba[i * 4 + 3].toInt() and 0xff) shl 24) or
                         ((ba[i * 4 + 2].toInt() and 0xff) shl 16) or
                         ((ba[i * 4 + 1].toInt() and 0xff) shl 8) or
-                        (ba[i * 4].toInt() and 0xff)
+                        ((ba[i * 4].toInt() and 0xff))
             }
             return dst
         }

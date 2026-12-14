@@ -15,7 +15,7 @@
 #
 
 # Dolby path
-DOLBY_PATH := hardware/dolby
+DOLBY_PATH := vendor/sony/dolby
 
 # Soong Namespace
 PRODUCT_SOONG_NAMESPACES += \
@@ -30,7 +30,8 @@ BOARD_VENDOR_SEPOLICY_DIRS += $(DOLBY_PATH)/sepolicy/vendor
 # HIDL
 DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE += $(DOLBY_PATH)/dolby_framework_matrix.xml
 DEVICE_MANIFEST_FILE += $(DOLBY_PATH)/vendor.dolby.hardware.dms@2.0-service.xml
-DEVICE_MANIFEST_FILE += $(DOLBY_PATH)/vendor.dolby.media.c2.xml
+#DEVICE_MANIFEST_FILE += $(DOLBY_PATH)/vendor.dolby.media.c2.xml
+#   disabled: the Dolby C2 store is not installed on this device
     
 # Configs
 PRODUCT_COPY_FILES += \
@@ -39,7 +40,7 @@ PRODUCT_COPY_FILES += \
 
 # Dolby VNDK libs
 PRODUCT_PACKAGES += \
-    libstagefright_foundation-v33
+    libstagefright_foundation
 
 PRODUCT_PACKAGES += \
     libshim_dolby
@@ -54,9 +55,8 @@ PRODUCT_PACKAGES += \
 
 # Spatial Audio
 PRODUCT_COPY_FILES += \
-    $(DOLBY_PATH)/configs/android.hardware.sensor.dynamic.head_tracker.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.dynamic.head_tracker.xml \
+    $(DOLBY_PATH)/configs/android.hardware.sensor.dynamic.head_tracker.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.dynamic.head_tracker.xml
 
-# Spatial Audio: optimize spatializer effect
 PRODUCT_PROPERTY_OVERRIDES += \
        audio.spatializer.effect.util_clamp_min=300
 
@@ -65,27 +65,21 @@ PRODUCT_PROPERTY_OVERRIDES += \
        ro.audio.spatializer_enabled=true \
        ro.audio.headtracking_enabled=true \
        ro.audio.spatializer_transaural_enabled_default=false \
-       persist.vendor.audio.spatializer.speaker_enabled=true \
+       persist.vendor.audio.spatializer.speaker_enabled=true
 
-# Spatial Audio Proprietary blobs
 PRODUCT_PACKAGES += \
     libspatialaudio
 
 # Media (C2)
-PRODUCT_PACKAGES += \
-    android.hardware.media.c2@1.0.vendor \
-    android.hardware.media.c2@1.1.vendor \
-    android.hardware.media.c2@1.2.vendor \
-    libcodec2_hidl@1.2.vendor \
-    libsfplugin_ccodec_utils.vendor \
-    libcodec2_soft_common.vendor
+# NOTE: the upstream tree targets the AOSP vendor C2 modules
+# (android.hardware.media.c2@1.x.vendor, libcodec2_hidl@1.2.vendor,
+# libsfplugin_ccodec_utils.vendor, libcodec2_soft_common.vendor).  None of
+# them exist in the Android 17 (CP2A) tree and this device already ships
+# the MediaTek codec2 implementation, so the whole block is disabled.
 
 # Codec2 Props
-PRODUCT_VENDOR_PROPERTIES += \
-    vendor.audio.c2.preferred=true \
-    debug.c2.use_dmabufheaps=1 \
-    vendor.qc2audio.suspend.enabled=true \
-    vendor.qc2audio.per_frame.flac.dec.enabled=true
+# Disabled together with the Dolby C2 store above - this device uses the
+# MediaTek codec2 implementation.
 
 # Dolby Props
 PRODUCT_VENDOR_PROPERTIES += \
@@ -95,19 +89,12 @@ PRODUCT_VENDOR_PROPERTIES += \
 
 # Remove Packages for Dolby Support
 PRODUCT_PACKAGES += \
-    RemovePackagesDolby
-
-# LunarisDolby
-PRODUCT_PACKAGES += \
     LunarisDolby
 
 # Dolby Proprietary blobs
 PRODUCT_COPY_FILES += \
-    $(DOLBY_PATH)/proprietary/vendor/etc/init/vendor.dolby.hardware.dms@2.0-service.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/vendor.dolby.hardware.dms@2.0-service.rc \
+    $(DOLBY_PATH)/proprietary/vendor/etc/init/vendor.dolby.hardware.dms@2.0-service.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/vendor.dolby.hardware.dms@2.0-service.rc
 
-# Codec2 (Dolby)
-PRODUCT_COPY_FILES += \
-    $(DOLBY_PATH)/proprietary/vendor/etc/init/vendor.dolby.media.c2@1.0-service.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/vendor.dolby.media.c2@1.0-service.rc \
 
 PRODUCT_PACKAGES += \
     libdapparamstorage \
@@ -122,8 +109,7 @@ PRODUCT_PACKAGES += \
     libcodec2_soft_dolby \
     libcodec2_store_dolby \
     libdeccfg \
-    vendor.dolby.media.c2@1.0-service \
     libdlbvol \
     libswdap \
     libswgamedap \
-    libswvqe \
+    libswvqe
