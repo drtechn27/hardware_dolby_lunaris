@@ -82,10 +82,15 @@ PRODUCT_PACKAGES += \
 # MediaTek codec2 implementation.
 
 # Dolby Props
+# Enable the DS2/DAX feature: with it disabled the vendor audio HAL does not
+# expose the Dolby DAP effect and the LunarisDolby UI cannot switch Dolby
+# Atmos on.
+# NOTE: this comment must stay ABOVE the assignment - a comment inside a
+# backslash-continued list silently terminates the list.
 PRODUCT_VENDOR_PROPERTIES += \
     ro.vendor.dolby.dax.version=DAX3_3.7.0.8_r1 \
     vendor.audio.dolby.ds2.hardbypass=false \
-    vendor.audio.dolby.ds2.enabled=false
+    vendor.audio.dolby.ds2.enabled=true
 
 # Remove Packages for Dolby Support
 PRODUCT_PACKAGES += \
